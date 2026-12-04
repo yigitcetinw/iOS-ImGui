@@ -7,8 +7,7 @@
     CFTimeInterval _lastTime;
     CGRect _menuRect;
     bool _menuOpen;
-    bool _keepAwake;
-    float _opacity;
+    
 }
 
 + (void)attachToWindow:(UIWindow *)window {
@@ -28,7 +27,6 @@
 - (instancetype)initWithFrame:(CGRect)frame device:(id<MTLDevice>)device {
     if ((self = [super initWithFrame:frame device:device])) {
         _queue = [device newCommandQueue];
-        _opacity = 0.9f;
 
         self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         self.opaque = NO;
@@ -43,16 +41,12 @@
         ImGui::CreateContext();
         ImGuiIO &io = ImGui::GetIO();
         io.IniFilename = nullptr;
-        io.FontGlobalScale = 1.2f;
         ImGui::StyleColorsDark();
-        ImGui::GetStyle().ScaleAllSizes(1.4f);
-        ImGui::GetStyle().WindowRounding = 10.0f;
         ImGui_ImplMetal_Init(device);
     }
     return self;
 }
 
-// Sadece menunun ustundeki dokunuslari al, gerisi uygulamaya gitsin.
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
     return CGRectContainsPoint(_menuRect, point);
 }
@@ -99,15 +93,17 @@
 }
 
 - (void)drawMenu {
-    ImGui::SetNextWindowPos(ImVec2(20, 80), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowBgAlpha(_opacity);
-
-    if (!_menuOpen) {
+    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_FirstUseEver);
+    
+    if (!_menuOpen)
+    {
         ImGui::Begin("##button", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize);
-        if (ImGui::Button("Menu", ImVec2(70, 44))) _menuOpen = true;
-    } else {
-        ImGui::SetNextWindowSize(ImVec2(320, 0), ImGuiCond_Always);
-        ImGui::Begin("ImGui Helper", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize);
+        if (ImGui::Button("S2G")) _menuOpen = true;
+    }
+    else
+    {
+        ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_Always);
+        ImGui::Begin("S2G Cheat - iOS - Test", _menuOpen);
 
         NSBundle *app = NSBundle.mainBundle;
         UIDevice *dev = UIDevice.currentDevice;
@@ -117,14 +113,6 @@
         ImGui::Text("iOS: %s", dev.systemVersion.UTF8String);
         ImGui::Text("Pil: %.0f%%", MAX(dev.batteryLevel, 0.0f) * 100.0f);
         ImGui::Text("Overlay FPS: %.0f", ImGui::GetIO().Framerate);
-        ImGui::Separator();
-
-        if (ImGui::Checkbox("Ekran acik kalsin", &_keepAwake))
-            UIApplication.sharedApplication.idleTimerDisabled = _keepAwake;
-        ImGui::SliderFloat("Saydamlik", &_opacity, 0.3f, 1.0f);
-        if (ImGui::Button("Bundle ID kopyala"))
-            UIPasteboard.generalPasteboard.string = app.bundleIdentifier;
-        if (ImGui::Button("Kapat", ImVec2(-1, 40))) _menuOpen = false;
     }
 
     ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
