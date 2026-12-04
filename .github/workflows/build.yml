@@ -6,12 +6,9 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Dear ImGui indir
-        run: git clone --depth 1 --branch v1.91.9b https://github.com/ocornut/imgui.git imgui
 
       - name: Derle
         run: make
