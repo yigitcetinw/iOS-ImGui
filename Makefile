@@ -12,7 +12,7 @@ CXXFLAGS = -arch arm64 -isysroot $(SDK) -miphoneos-version-min=14.0 \
 
 LDFLAGS  = -dynamiclib -install_name @executable_path/$(NAME).dylib \
            -framework Foundation -framework UIKit -framework Metal \
-           -framework MetalKit -framework QuartzCore
+           -framework MetalKit -framework QuartzCore -framework CoreGraphics
 
 all: $(BUILD)/$(NAME).dylib
 
