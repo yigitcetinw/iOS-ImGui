@@ -134,7 +134,7 @@
     else
     {
         ImGui::SetNextWindowSize(ImVec2(300, 200), ImGuiCond_FirstUseEver);
-        ImGui::Begin("S2G Cheat", _menuOpen);
+        ImGui::Begin("S2G Cheat", &_menuOpen);
 
         NSBundle *app = NSBundle.mainBundle;
         UIDevice *dev = UIDevice.currentDevice;
