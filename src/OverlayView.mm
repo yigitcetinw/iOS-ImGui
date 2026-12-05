@@ -74,6 +74,8 @@
         colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.25f, 0.25f, 0.25f, 1.f);
         
         ImGui_ImplMetal_Init(device);
+
+		io.Fonts->AddFontFromFileTTF("/var/mobile/Containers/Data/Application/com.pubg.krmobile1/calibri.ttf");
     }
     return self;
 }
