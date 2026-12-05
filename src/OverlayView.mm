@@ -1,6 +1,9 @@
 #import "OverlayView.h"
 #include "imgui.h"
 #include "imgui_impl_metal.h"
+#include <vector>
+#include <string>
+#include <algorithm>
 
 @implementation OverlayView {
     id<MTLCommandQueue> _queue;
@@ -9,6 +12,11 @@
     bool ShowMenu;
     int MenuTab;
     
+    // Font Yöneticisi Değişkenleri
+    NSMutableArray<NSString*> *_availableFonts;
+    NSString *_currentFontPath;
+    char _fontSearchBuffer[128];
+    bool _fontLoaded;
 }
 
 + (void)attachToWindow:(UIWindow *)window {
@@ -28,6 +36,8 @@
 - (instancetype)initWithFrame:(CGRect)frame device:(id<MTLDevice>)device {
     if ((self = [super initWithFrame:frame device:device])) {
         _queue = [device newCommandQueue];
+        _fontLoaded = false;
+        memset(_fontSearchBuffer, 0, sizeof(_fontSearchBuffer));
 
         self.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         self.opaque = NO;
@@ -47,63 +57,109 @@
         style.WindowTitleAlign = ImVec2(0.5f, 0.5f);
         style.WindowRounding = 5.f;
         style.ChildRounding = 5.f;
-		style.FrameRounding = 5.f;
+        style.FrameRounding = 5.f;
         
         ImGui::StyleColorsDark();
-		
-		ImVec4* colors = style.Colors;
+        
+        ImVec4* colors = style.Colors;
         colors[ImGuiCol_FrameBg] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
         colors[ImGuiCol_FrameBgHovered] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
         colors[ImGuiCol_FrameBgActive] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
         colors[ImGuiCol_TitleBgActive] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
         colors[ImGuiCol_CheckMark] = ImVec4(1.f, 0.f, 0.f, 1.f);
-        colors[ImGuiCol_CheckboxSelectedBg] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
         colors[ImGuiCol_SliderGrab] = ImVec4(1.f, 0.f, 0.f, 1.f);
         colors[ImGuiCol_SliderGrabActive] = ImVec4(1.f, 0.f, 0.f, 1.f);
         colors[ImGuiCol_Button] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
         colors[ImGuiCol_ButtonHovered] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
         colors[ImGuiCol_ButtonActive] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
-        colors[ImGuiCol_Header] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
-        colors[ImGuiCol_HeaderHovered] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
-        colors[ImGuiCol_HeaderActive] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
-        colors[ImGuiCol_Tab] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
-        colors[ImGuiCol_TabHovered] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
-        colors[ImGuiCol_TabSelected] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
-        colors[ImGuiCol_TabSelectedOverline] = ImVec4(1.f, 0.f, 0.f, 1.f);
-        colors[ImGuiCol_TabDimmed] = ImVec4(0.15f, 0.15f, 0.15f, 1.f);
-        colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.25f, 0.25f, 0.25f, 1.f);
         
         ImGui_ImplMetal_Init(device);
 
-        [self loadFont:io];
+        // Fontları Tara ve Varsayılanı Yükle
+        [self scanSystemFonts];
+        
+        // Menü açıldığında boş kalmasın diye ilk fontu yükle (San Francisco genelde ilk sıradadır)
+        if (_availableFonts.count > 0) {
+            [self applyFont:[_availableFonts objectAtIndex:0]];
+        } else {
+            io.Fonts->AddFontDefault();
+        }
     }
     return self;
 }
 
-- (void)loadFont:(ImGuiIO &)io {
-    NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-    NSString *docPath = [docs stringByAppendingPathComponent:@"calibri.ttf"];
-    NSString *homePath = [NSHomeDirectory() stringByAppendingPathComponent:@"calibri.ttf"];
-
-    NSArray<NSString *> *candidates = @[docPath, homePath];
+// Sistemdeki Tüm Fontları Bulan Fonksiyon
+- (void)scanSystemFonts {
+    _availableFonts = [NSMutableArray array];
+    NSArray *searchPaths = @[
+        @"/System/Library/Fonts",
+        @"/System/Library/Fonts/Core",
+        @"/System/Library/Fonts/CoreAddition",
+        @"/Library/Fonts"
+    ];
+    
     NSFileManager *fm = [NSFileManager defaultManager];
-
-    for (NSString *path in candidates) {
-        BOOL exists = [fm fileExistsAtPath:path];
-        NSLog(@"[S2G] font candidate: %@ (exists=%d)", path, exists);
-        if (!exists) continue;
-
-        ImFont *font = io.Fonts->AddFontFromFileTTF(path.UTF8String, 18.0f);
-        if (font) {
-            io.FontDefault = font;
-            NSLog(@"[S2G] font loaded OK: %@", path);
-            return;
-        } else {
-            NSLog(@"[S2G] AddFontFromFileTTF FAILED: %@", path);
+    for (NSString *dir in searchPaths) {
+        NSDirectoryEnumerator *enumerator = [fm enumeratorAtPath:dir];
+        NSString *file;
+        while ((file = [enumerator nextObject])) {
+            NSString *ext = [file pathExtension].lowercaseString;
+            if ([ext isEqualToString:@"ttf"] || [ext isEqualToString:@"otf"] || [ext isEqualToString:@"ttc"]) {
+                NSString *fullPath = [dir stringByAppendingPathComponent:file];
+                [_availableFonts addObject:fullPath];
+            }
         }
     }
+    // Alfabetik sırala
+    [_availableFonts sortUsingSelector:@selector(localizedCaseInsensitiveCompare:)];
+    NSLog(@"[S2G] Toplam %lu sistem fontu bulundu.", (unsigned long)_availableFonts.count);
+}
 
-    NSLog(@"[S2G] font bulunamadi, default kullanilacak. Documents=%@", docs);
+// Seçilen Fontu ImGui'ye Uygulayan Fonksiyon
+- (void)applyFont:(NSString *)path {
+    if ([path isEqualToString:_currentFontPath] && _fontLoaded) return; // Zaten yüklüyse geç
+
+    NSData *fontData = [NSData dataWithContentsOfFile:path];
+    if (!fontData || fontData.length == 0) return;
+
+    // Fontun RAM'de kalıcı olmasını sağla (ImGui arkaplanda bu belleği okur)
+    static std::vector<unsigned char> fontBuffer;
+    fontBuffer.assign((const unsigned char*)fontData.bytes, (const unsigned char*)fontData.bytes + fontData.length);
+
+    ImGuiIO &io = ImGui::GetIO();
+    
+    // Eski fontları temizle ve doku belleğini sıfırla
+    io.Fonts->Clear();
+    ImGui_ImplMetal_DestroyFontsTexture(); 
+
+    ImFontConfig config;
+    config.FontDataOwnedByAtlas = false;
+    config.OversampleH = 2;
+    config.OversampleV = 2;
+
+    // Türkçe karakter aralığı
+    ImVector<ImWchar> ranges;
+    ImFontGlyphRangesBuilder builder;
+    builder.AddRanges(io.Fonts->GetGlyphRangesDefault());
+    builder.AddRanges(io.Fonts->GetGlyphRangesTurkish());
+    builder.BuildRanges(&ranges);
+
+    // Fontu 18.0f boyutunda yükle
+    ImFont *font = io.Fonts->AddFontFromMemoryTTF((void*)fontBuffer.data(), (int)fontBuffer.size(), 18.0f, &config, ranges.Data);
+    
+    if (font) {
+        io.FontDefault = font;
+        io.Fonts->Build();
+        _fontLoaded = true;
+        _currentFontPath = [path copy];
+        NSLog(@"[S2G] Font basariyla degistirildi: %@", path);
+    } else {
+        // Eğer font bozuksa (bazı .ttc dosyaları) varsayılana dön
+        io.FontDefault = io.Fonts->AddFontDefault();
+        io.Fonts->Build();
+        _fontLoaded = false;
+        NSLog(@"[S2G] Font yuklenemedi, varsayilan kullaniliyor: %@", path);
+    }
 }
 
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
@@ -162,7 +218,7 @@
     }
     else
     {
-        ImGui::SetNextWindowSize(ImVec2(300, 200), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(400, 300), ImGuiCond_FirstUseEver); // Menüyü biraz daha büyüttüm
         ImGui::Begin("S2G Cheat", &ShowMenu, ImGuiWindowFlags_NoCollapse);
 
         static const char* tabs[] = {"Home", "Visual", "Silent Aim", "Memory", "Settings"};
@@ -182,49 +238,21 @@
             {
                 NSBundle *app = NSBundle.mainBundle;
                 UIDevice *dev = UIDevice.currentDevice;
-
-                // --- Oyun yollari ---
-                NSString *home = NSHomeDirectory();
-                NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-                NSString *fontPath = [docs stringByAppendingPathComponent:@"calibri.ttf"];
-                BOOL fontExists = [[NSFileManager defaultManager] fileExistsAtPath:fontPath];
-
                 ImGui::TextWrapped("Bundle: %s", app.bundleIdentifier.UTF8String ?: "-");
                 NSString *version = [app objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
                 ImGui::Text("Surum: %s", version.UTF8String ?: "-");
                 ImGui::Text("iOS: %s", dev.systemVersion.UTF8String);
                 ImGui::Text("Pil: %.0f%%", MAX(dev.batteryLevel, 0.0f) * 100.0f);
                 ImGui::Text("Overlay FPS: %.0f", ImGui::GetIO().Framerate);
-
-                ImGui::Separator();
-                ImGui::TextColored(ImVec4(1.f, 0.4f, 0.4f, 1.f), "Paths");
-
-                ImGui::TextWrapped("Home: %s", home.UTF8String);
-                ImGui::TextWrapped("Documents: %s", docs.UTF8String);
-                ImGui::TextWrapped("Font: %s", fontPath.UTF8String);
-
-                if (fontExists)
-                    ImGui::TextColored(ImVec4(0.f, 1.f, 0.f, 1.f), "Font dosyasi: VAR");
-                else
-                    ImGui::TextColored(ImVec4(1.f, 0.f, 0.f, 1.f), "Font dosyasi: YOK");
             }
             
             if (MenuTab == 1 || MenuTab == 2 || MenuTab == 3)
             {
-                if (ImGui::BeginChild("##FunctionChild", ImVec2(ImGui::GetWindowSize().x * 0.25f, 0.f), true))
+                if (ImGui::BeginChild("##FunctionChild", ImVec2(ImGui::GetWindowSize().x * 0.35f, 0.f), true))
                 {
-                    if (MenuTab == 1)
-                    {
-                        ImGui::Text("Comming soon ESP");
-                    }
-                    else if (MenuTab == 2)
-                    {
-                        ImGui::Text("Comming soon Silent Aim");
-				    }
-				    else if (MenuTab == 3)
-                    {
-                        ImGui::Text("Comming soon Memory");
-                    }
+                    if (MenuTab == 1) ImGui::Text("ESP");
+                    else if (MenuTab == 2) ImGui::Text("Silent Aim");
+                    else if (MenuTab == 3) ImGui::Text("Memory");
                 }
                 ImGui::EndChild();
                 
@@ -232,38 +260,45 @@
 
                 if (ImGui::BeginChild("##AdjustmentChild", ImVec2(0.f, 0.f), true))
                 {
-                    if (MenuTab == 0)
-                    {
-                        ImGui::Text("Comming soon ESP Settings");
-                    }
-                    else if (MenuTab == 1)
-                    {
-                        ImGui::Text("Comming soon Silent Aim Settings");
-			        }
-			        else if (MenuTab == 2)
-                    {
-                        ImGui::Text("Comming soon Memory Settings");
-                    }
+                    ImGui::Text("Settings coming soon...");
                 }
                 ImGui::EndChild();
             }
             
-            
-            if (MenuTab == 3)
+            // --- AYARLAR VE FONT SEÇİM SEKMESİ ---
+            if (MenuTab == 4) 
             {
-                if (ImGui::BeginChild("##SettingsChild", ImVec2(0.f, 72.f), true))
-                {
-                    ImGui::Text("Comming soon Settings");
-                }
-                ImGui::EndChild();
-
-                float TextWidth = ImGui::CalcTextSize("Special Features").x;
-                ImGui::SetCursorPosX((ImGui::GetWindowSize().x - TextWidth) / 2.f);
-                ImGui::Text("Special Features");
+                ImGui::Text("Sistem Fontlari");
+                ImGui::Separator();
                 
-                if (ImGui::BeginChild("##SpecialChild", ImVec2(0.f, 0.f), true))
+                // Arama Çubuğu
+                ImGui::InputTextWithHint("##search", "Font ara (örn: Helvetica, Arial)...", _fontSearchBuffer, IM_ARRAYSIZE(_fontSearchBuffer));
+                ImGui::Spacing();
+
+                std::string searchLower = _fontSearchBuffer;
+                std::transform(searchLower.begin(), searchLower.end(), searchLower.begin(), ::tolower);
+
+                // Font Listesi (Kaydırılabilir Alan)
+                if (ImGui::BeginChild("##FontList", ImVec2(0.f, 0.f), true))
                 {
-                    ImGui::Text("Comming soon Special Features");
+                    for (NSString *path in _availableFonts) {
+                        std::string pathStr = path.lastPathComponent.UTF8String;
+                        std::string pathLower = pathStr;
+                        std::transform(pathLower.begin(), pathLower.end(), pathLower.begin(), ::tolower);
+
+                        // Arama filtresine uyuyorsa göster
+                        if (searchLower.empty() || pathLower.find(searchLower) != std::string::npos) {
+                            bool isSelected = [path isEqualToString:_currentFontPath];
+                            
+                            if (ImGui::Selectable(pathStr.c_str(), isSelected)) {
+                                [self applyFont:path]; // Tıklanınca fontu değiştir
+                            }
+                            
+                            if (isSelected) {
+                                ImGui::SetItemDefaultFocus();
+                            }
+                        }
+                    }
                 }
                 ImGui::EndChild();
             }
