@@ -75,9 +75,35 @@
         
         ImGui_ImplMetal_Init(device);
 
-		io.Fonts->AddFontFromFileTTF("/var/mobile/Containers/Data/Application/com.pubg.krmobile1/calibri.ttf");
+        [self loadFont:io];
     }
     return self;
+}
+
+- (void)loadFont:(ImGuiIO &)io {
+    NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    NSString *docPath = [docs stringByAppendingPathComponent:@"calibri.ttf"];
+    NSString *homePath = [NSHomeDirectory() stringByAppendingPathComponent:@"calibri.ttf"];
+
+    NSArray<NSString *> *candidates = @[docPath, homePath];
+    NSFileManager *fm = [NSFileManager defaultManager];
+
+    for (NSString *path in candidates) {
+        BOOL exists = [fm fileExistsAtPath:path];
+        NSLog(@"[S2G] font candidate: %@ (exists=%d)", path, exists);
+        if (!exists) continue;
+
+        ImFont *font = io.Fonts->AddFontFromFileTTF(path.UTF8String, 18.0f);
+        if (font) {
+            io.FontDefault = font;
+            NSLog(@"[S2G] font loaded OK: %@", path);
+            return;
+        } else {
+            NSLog(@"[S2G] AddFontFromFileTTF FAILED: %@", path);
+        }
+    }
+
+    NSLog(@"[S2G] font bulunamadi, default kullanilacak. Documents=%@", docs);
 }
 
 - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
@@ -156,12 +182,31 @@
             {
                 NSBundle *app = NSBundle.mainBundle;
                 UIDevice *dev = UIDevice.currentDevice;
+
+                // --- Oyun yollari ---
+                NSString *home = NSHomeDirectory();
+                NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+                NSString *fontPath = [docs stringByAppendingPathComponent:@"calibri.ttf"];
+                BOOL fontExists = [[NSFileManager defaultManager] fileExistsAtPath:fontPath];
+
                 ImGui::TextWrapped("Bundle: %s", app.bundleIdentifier.UTF8String ?: "-");
                 NSString *version = [app objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
                 ImGui::Text("Surum: %s", version.UTF8String ?: "-");
                 ImGui::Text("iOS: %s", dev.systemVersion.UTF8String);
                 ImGui::Text("Pil: %.0f%%", MAX(dev.batteryLevel, 0.0f) * 100.0f);
                 ImGui::Text("Overlay FPS: %.0f", ImGui::GetIO().Framerate);
+
+                ImGui::Separator();
+                ImGui::TextColored(ImVec4(1.f, 0.4f, 0.4f, 1.f), "Paths");
+
+                ImGui::TextWrapped("Home: %s", home.UTF8String);
+                ImGui::TextWrapped("Documents: %s", docs.UTF8String);
+                ImGui::TextWrapped("Font: %s", fontPath.UTF8String);
+
+                if (fontExists)
+                    ImGui::TextColored(ImVec4(0.f, 1.f, 0.f, 1.f), "Font dosyasi: VAR");
+                else
+                    ImGui::TextColored(ImVec4(1.f, 0.f, 0.f, 1.f), "Font dosyasi: YOK");
             }
             
             if (MenuTab == 1 || MenuTab == 2 || MenuTab == 3)
