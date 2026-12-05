@@ -41,7 +41,37 @@
         ImGui::CreateContext();
         ImGuiIO &io = ImGui::GetIO();
         io.IniFilename = nullptr;
+        
+        ImGuiStyle &style = ImGui::GetStyle();
+        style.WindowTitleAlign = ImVec2(0.5f, 0.5f);
+        style.WindowRounding = 5.f;
+        style.ChildRounding = 5.f;
+		style.FrameRounding = 5.f;
+		
+		ImVec4* colors = style.Colors;
+        colors[ImGuiCol_FrameBg] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
+        colors[ImGuiCol_FrameBgHovered] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
+        colors[ImGuiCol_FrameBgActive] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
+        colors[ImGuiCol_TitleBgActive] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
+        colors[ImGuiCol_CheckMark] = ImVec4(1.f, 0.f, 0.f, 1.f);
+        colors[ImGuiCol_CheckboxSelectedBg] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
+        colors[ImGuiCol_SliderGrab] = ImVec4(1.f, 0.f, 0.f, 1.f);
+        colors[ImGuiCol_SliderGrabActive] = ImVec4(1.f, 0.f, 0.f, 1.f);
+        colors[ImGuiCol_Button] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
+        colors[ImGuiCol_ButtonHovered] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
+        colors[ImGuiCol_ButtonActive] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
+        colors[ImGuiCol_Header] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
+        colors[ImGuiCol_HeaderHovered] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
+        colors[ImGuiCol_HeaderActive] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
+        colors[ImGuiCol_Tab] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
+        colors[ImGuiCol_TabHovered] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
+        colors[ImGuiCol_TabSelected] = ImVec4(0.4f, 0.4f, 0.4f, 1.f);
+        colors[ImGuiCol_TabSelectedOverline] = ImVec4(1.f, 0.f, 0.f, 1.f);
+        colors[ImGuiCol_TabDimmed] = ImVec4(0.15f, 0.15f, 0.15f, 1.f);
+        colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.25f, 0.25f, 0.25f, 1.f);
+        
         ImGui::StyleColorsDark();
+        
         ImGui_ImplMetal_Init(device);
     }
     return self;
@@ -93,7 +123,8 @@
 }
 
 - (void)drawMenu {
-    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_FirstUseEver);
+    ImVec2 screen = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, screen.y * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     
     if (!_menuOpen)
     {
@@ -102,8 +133,8 @@
     }
     else
     {
-        ImGui::SetNextWindowSize(ImVec2(300, 0), ImGuiCond_Always);
-        ImGui::Begin("S2G Cheat - iOS - Test", &_menuOpen);
+        ImGui::SetNextWindowSize(ImVec2(300, 200), ImGuiCond_FirstUseEver);
+        ImGui::Begin("S2G Cheat", _menuOpen);
 
         NSBundle *app = NSBundle.mainBundle;
         UIDevice *dev = UIDevice.currentDevice;
