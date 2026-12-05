@@ -6,7 +6,8 @@
     id<MTLCommandQueue> _queue;
     CFTimeInterval _lastTime;
     CGRect _menuRect;
-    bool _menuOpen;
+    bool ShowMenu;
+    int MenuTab;
     
 }
 
@@ -47,6 +48,8 @@
         style.WindowRounding = 5.f;
         style.ChildRounding = 5.f;
 		style.FrameRounding = 5.f;
+        
+        ImGui::StyleColorsDark();
 		
 		ImVec4* colors = style.Colors;
         colors[ImGuiCol_FrameBg] = ImVec4(0.2f, 0.2f, 0.2f, 1.f);
@@ -69,8 +72,6 @@
         colors[ImGuiCol_TabSelectedOverline] = ImVec4(1.f, 0.f, 0.f, 1.f);
         colors[ImGuiCol_TabDimmed] = ImVec4(0.15f, 0.15f, 0.15f, 1.f);
         colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.25f, 0.25f, 0.25f, 1.f);
-        
-        ImGui::StyleColorsDark();
         
         ImGui_ImplMetal_Init(device);
     }
@@ -126,24 +127,101 @@
     ImVec2 screen = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos(ImVec2(screen.x * 0.5f, screen.y * 0.5f), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
     
-    if (!_menuOpen)
+    if (!ShowMenu)
     {
         ImGui::Begin("##button", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize);
-        if (ImGui::Button("S2G")) _menuOpen = true;
+        if (ImGui::Button("S2G")) ShowMenu = true;
     }
     else
     {
         ImGui::SetNextWindowSize(ImVec2(300, 200), ImGuiCond_FirstUseEver);
-        ImGui::Begin("S2G Cheat", &_menuOpen);
+        ImGui::Begin("S2G Cheat", &ShowMenu, ImGuiWindowFlags_NoCollapse);
 
-        NSBundle *app = NSBundle.mainBundle;
-        UIDevice *dev = UIDevice.currentDevice;
-        ImGui::TextWrapped("Bundle: %s", app.bundleIdentifier.UTF8String ?: "-");
-        NSString *version = [app objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-        ImGui::Text("Surum: %s", version.UTF8String ?: "-");
-        ImGui::Text("iOS: %s", dev.systemVersion.UTF8String);
-        ImGui::Text("Pil: %.0f%%", MAX(dev.batteryLevel, 0.0f) * 100.0f);
-        ImGui::Text("Overlay FPS: %.0f", ImGui::GetIO().Framerate);
+        static const char* tabs[] = {"Home", "Visual", "Silent Aim", "Memory", "Settings"};
+        constexpr int tabCount = IM_ARRAYSIZE(tabs);
+        float buttonWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * (tabCount - 1)) / tabCount;
+        for (int i = 0; i < tabCount; i++)
+        {
+            if (i > 0) ImGui::SameLine();
+            if (ImGui::Button(tabs[i], ImVec2(buttonWidth, 0.f)))
+                MenuTab = i;
+        }
+        ImGui::Spacing();
+        
+        if (ImGui::BeginChild("##MenuChild", ImVec2(0.f, 0.f), true))
+        {
+            if (MenuTab == 0)
+            {
+                NSBundle *app = NSBundle.mainBundle;
+                UIDevice *dev = UIDevice.currentDevice;
+                ImGui::TextWrapped("Bundle: %s", app.bundleIdentifier.UTF8String ?: "-");
+                NSString *version = [app objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+                ImGui::Text("Surum: %s", version.UTF8String ?: "-");
+                ImGui::Text("iOS: %s", dev.systemVersion.UTF8String);
+                ImGui::Text("Pil: %.0f%%", MAX(dev.batteryLevel, 0.0f) * 100.0f);
+                ImGui::Text("Overlay FPS: %.0f", ImGui::GetIO().Framerate);
+            }
+            
+            if (MenuTab == 1 || MenuTab == 2 || MenuTab == 3)
+            {
+                if (ImGui::BeginChild("##FunctionChild", ImVec2(ImGui::GetWindowSize().x * 0.25f, 0.f), true))
+                {
+                    if (MenuTab == 1)
+                    {
+                        ImGui::Text("Comming soon ESP");
+                    }
+                    else if (MenuTab == 2)
+                    {
+                        ImGui::Text("Comming soon Silent Aim");
+				    }
+				    else if (MenuTab == 3)
+                    {
+                        ImGui::Text("Comming soon Memory");
+                    }
+                }
+                ImGui::EndChild();
+                
+                ImGui::SameLine();
+
+                if (ImGui::BeginChild("##AdjustmentChild", ImVec2(0.f, 0.f), true))
+                {
+                    if (MenuTab == 0)
+                    {
+                        ImGui::Text("Comming soon ESP Settings");
+                    }
+                    else if (MenuTab == 1)
+                    {
+                        ImGui::Text("Comming soon Silent Aim Settings");
+			        }
+			        else if (MenuTab == 2)
+                    {
+                        ImGui::Text("Comming soon Memory Settings");
+                    }
+                }
+                ImGui::EndChild();
+            }
+            
+            
+            if (MenuTab == 3)
+            {
+                if (ImGui::BeginChild("##SettingsChild", ImVec2(0.f, 72.f), true))
+                {
+                    ImGui::Text("Comming soon Settings");
+                }
+                ImGui::EndChild();
+
+                float TextWidth = ImGui::CalcTextSize("Special Features").x;
+                ImGui::SetCursorPosX((ImGui::GetWindowSize().x - TextWidth) / 2.f);
+                ImGui::Text("Special Features");
+                
+                if (ImGui::BeginChild("##SpecialChild", ImVec2(0.f, 0.f), true))
+                {
+                    ImGui::Text("Comming soon Special Features");
+                }
+                ImGui::EndChild();
+            }
+        }
+        ImGui::EndChild();
     }
 
     ImVec2 pos = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
